@@ -1,0 +1,4 @@
+#!/bin/sh
+cd "$(dirname "$0")"; export PORT="${PORT:-8088}"
+docker compose up -d --build --wait || { docker compose logs --tail 40; exit 1; }
+echo; echo "  Git Stash Lab is up:  http://localhost:$PORT"; echo "  stop: ./down    wipe all data: ./clean"
