@@ -23,7 +23,7 @@ const Btn = ({label, run, cls, off, why}) => h`<button className=${cls} disabled
 function App() {
   const [s, set] = useState(null), [step, setStep] = useState(1), [sel, pick] = useState(''), [msg, setMsg] = useState(''), [find, setFind] = useState(''),
     [busy, setBusy] = useState(false), [file, setFile] = useState(''), [text, setText] = useState(''), [newName, setNewName] = useState(''),
-    [log, setLog] = useState(''), [note, setNote] = useState(''), [hide, setHide] = useState(false);
+    [log, setLog] = useState(''), [note, setNote] = useState(''), [hide, setHide] = useState(false), [ti, setTi] = useState(0), [tourOn, setTourOn] = useState(true);
   async function call(op, extra) {
     setBusy(true); setHide(false);
     try {
@@ -53,7 +53,18 @@ function App() {
   const save = async () => { const name = file === '+new' ? newName : file; const j = await call('write', {name, content: text}); if (!j.error && file === '+new') setFile(name); };
   const tabs = [[1, 'Change', dirty ? names.length + ' file(s) changed' : 'nothing changed yet'], [2, 'Stash', 'save changes away'], [3, 'Restore', all.length + ' stash(es) saved']];
 
-  const s1 = h`<div><h2>Change your files</h2>
+  const label = msg || 'wip: ' + names.join(', '), live = all.filter(x => x.Live).length, mine = all.find(x => x.Live && x.Msg.includes('tour: login work'));
+  const tour = [
+    ['Create some unfinished work', 'Pretend you are halfway through a task. This edits three files for you. Watch “Your files” above jump to 3.', () => act('edit', {}, 'Done. Your files now have unsaved changes.', 1)],
+    ['Park it on the stash shelf', 'Stash saves your edits and returns your files to clean, so you can switch tasks without losing anything. Watch the shelf count go up.', () => act('push', {msg: 'tour: login work'}, 'Stashed. Your files are clean and the work sits on the shelf.', 2)],
+    ['Pretend a teammate updated main', 'Meanwhile someone else added a commit to main. Your branch is now behind it.', () => act('upstream', {}, 'A new commit is on main.', 2)],
+    ['Bring your branch up to date', 'Rebase replays your branch on top of the newest main. It needs clean files, which is why you stashed first.', () => act('rebase', {}, 'Your branch now sits on top of the newest main.', 2)],
+    ['Take your work off the shelf', 'Pop puts the stashed changes back into your files and deletes the stash. You carry on, now on top of the newest main.', () => mine ? act('pop', {sha: mine.Sha}, 'Popped. Your work is back in your files. Tour finished.', 1) : null]];
+  const T = tour[ti], next = () => ti + 1 >= tour.length ? setTourOn(false) : setTi(ti + 1);
+  const doStep = async () => { const j = await T[2](); if (!j) setNote('Do the earlier tour steps first.'); else if (!j.error) next(); };
+  const s1 = h`<div><details open><summary><strong>New to git stash? Read this first</strong></summary>
+      <p><b>Stash</b>: a shelf for unfinished work. Your files go back to clean and the work is kept safe.<br/><b>Pop</b>: take work off the shelf into your files, and remove it from the shelf.<br/><b>Apply</b>: same as pop, but the work also stays on the shelf.<br/><b>Drop</b>: throw a stash away.<br/><b>Rebase</b>: move your branch on top of the newest main.<br/><b>Uncommitted changes</b>: edits you saved in a file but have not committed.</p></details>
+    <h2>Change your files</h2>
     <p>Edit any file in the practice repo. Whatever you save here is an uncommitted change, which is exactly what a stash is for. Click a file to edit it.</p>
     <div className="chips">${s.files.map(f => h`<button key=${f} className=${'chip' + (file === f ? ' on' : '')} onClick=${() => setFile(f)}>${f}${names.includes(f) ? ' (changed)' : ''}</button>`)}
       <button className=${'chip' + (file === '+new' ? ' on' : '')} onClick=${() => setFile('+new')}>+ New file</button>
@@ -70,7 +81,8 @@ function App() {
     <p>Stashing saves your changes in a safe list and returns every file to its last commit, new files included. It runs <code>git stash push -u -m "label"</code>.</p>
     <p>${dirty ? 'Will be stashed: ' + names.join(', ') : 'You have no changes to stash. Go to step 1 and save a file.'}</p>
     <p><input style=${{width: '60%'}} placeholder="Label, for example: login audit trail" value=${msg} onInput=${e => setMsg(e.target.value)}/>
-      <${Btn} label="Stash changes" cls="go" off=${busy || !dirty} why="Nothing to stash" run=${async () => { const j = await call('push', {msg}); if (!j.error) { setMsg(''); pick(j.stashes[0].Sha); setNote('Stashed. Your files are clean again and the changes are saved in step 3.'); } }}/></p>
+      <${Btn} label="Stash changes" cls="go" off=${busy || !dirty} why="Nothing to stash" run=${async () => { const j = await call('push', {msg: label}); if (!j.error) { setMsg(''); pick(j.stashes[0].Sha); setNote('Stashed. Your files are clean again and the changes are saved in step 3.'); } }}/></p>
+    <p className="cap">Leave the label empty and it will be “${label}”.</p>
     <h3>Update from main (optional)</h3>
     <p>Rebase replays your branch on top of the newest main. It needs clean files, so stash first.</p>
     <p><${Btn} label="Simulate a teammate pushing to main" run=${() => act('upstream', {}, 'A teammate commit is now on origin/main.')} off=${busy}/>
@@ -78,7 +90,7 @@ function App() {
     <pre>${s.graph}</pre>
     <h3>Or do all three in one click</h3>
     <p>Stashes your changes, rebases on main, then restores exactly that stash.</p>
-    <p><${Btn} label="Stash, rebase, recover" cls="go" run=${() => act('flow', {msg}, 'Stashed, rebased onto main and restored.', 1)} off=${busy || !dirty} why="Nothing to stash"/></p></div>`;
+    <p><${Btn} label="Stash, rebase, recover" cls="go" run=${() => act('flow', {msg: label}, 'Stashed, rebased onto main and restored.', 1)} off=${busy || !dirty} why="Nothing to stash"/></p></div>`;
 
   let g;
   if (!all.length) g = {t: 'No stashes yet', x: 'Go to step 2 and stash some changes first.'};
@@ -101,14 +113,21 @@ function App() {
       ${cur && h`<${Diff} d=${cur.Diff}/>`}</section></div>`;
 
   return h`<div>
-    <header><h1>Git Stash Lab <small style=${{fontSize: 12, color: 'var(--mute)'}}>build 6</small></h1>
+    <header><h1>Git Stash Lab <small style=${{fontSize: 12, color: 'var(--mute)'}}>build 7</small></h1>
       <label>Branch <select disabled=${dirty} title=${dirty ? 'Stash or delete your changes before switching branch' : ''} value=${s.branch} onChange=${e => call('switch', {branch: e.target.value})}>${s.branches.map(b => h`<option key=${b}>${b}</option>`)}</select></label></header>
+    <div className="where"><div className=${'zone' + (dirty ? ' hot' : '')}><b>${names.length}</b><span>Your files<small>${dirty ? 'unsaved changes' : 'clean'}</small></span></div>
+      <i>stash →<br/>← restore</i>
+      <div className=${'zone' + (live ? ' hot' : '')}><b>${live}</b><span>Stash shelf<small>${live ? 'work parked safely' : 'empty'}</small></span></div>
+      <i>on branch</i><div className="zone"><b>${s.branch}</b><span>Your branch<small>${(s.graph.split('\n')[0] || '').replace(/^[* ]+[0-9a-f]+ (\([^)]*\) )?/, '')}</small></span></div></div>
+    ${tourOn && h`<div className="guide tour"><strong>Guided tour, step ${ti + 1} of ${tour.length}: ${T[0]}</strong><p>${T[1]}</p>
+      <div><button className="go" disabled=${busy} onClick=${doStep}>Do this step for me</button><button onClick=${() => { setNote(''); next(); }}>I did it myself, next step</button><button onClick=${() => setTourOn(false)}>Hide tour</button></div></div>`}
     <div className="steps">${tabs.map(([n, t, sub]) => h`<button key=${n} className=${'step' + (step === n ? ' on' : '')} onClick=${() => { setNote(''); setStep(n); }}><b>${n}</b><span>${t}<small>${sub}</small></span></button>`)}</div>
     ${note && h`<div className="note">${note}</div>`}
     ${s.error && !hide && h`<div className="alert" role="alert">${s.error} <button onClick=${() => setHide(true)}>Dismiss</button></div>`}
     <main>${step === 1 ? s1 : step === 2 ? s2 : s3}</main>
     <footer className="cap">Practice tools:
       <${Btn} label="Delete all my uncommitted changes" run=${() => act('discard', {}, 'All uncommitted changes deleted.')} off=${busy || !dirty} why="No changes to delete"/>
+      <${Btn} label="Restart guided tour" run=${() => { setTi(0); setTourOn(true); }} off=${false}/>
       <${Btn} label="Reset lab to its starting state" run=${() => act('reset', {}, 'Lab reset.', 1)} off=${busy}/>
       <pre>${log || 'The real git commands appear here after each action.'}</pre></footer></div>`;
 }
