@@ -324,6 +324,10 @@ func main() {
 		}
 	})
 	http.HandleFunc("/api/state", api)
-	http.Handle("/", http.FileServer(http.Dir("/web")))
+	fs := http.FileServer(http.Dir("/web"))
+	http.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		fs.ServeHTTP(w, r)
+	}))
 	log.Fatal(http.ListenAndServe(":8080", nil))
 }
